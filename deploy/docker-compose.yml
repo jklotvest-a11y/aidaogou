@@ -45,6 +45,7 @@ services:
         condition: service_healthy
   frontend:
     build: ../frontend
-    ports: ["8088:80"]
+    # Keep the local browser entry point stable even when the Vite dev process exits.
+    ports: ["5173:80", "8088:80"]
     depends_on: [backend]
 volumes: { mysql-data: {} }
