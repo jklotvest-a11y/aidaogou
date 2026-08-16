@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { http } from '../api'
 
@@ -24,6 +24,10 @@ const pageSize = ref(10)
 const ruleOpen = ref(false)
 const ruleSaving = ref(false)
 const chunkingRule = ref({ maxChars: 400, overlapChars: 60, minChars: 100, preferParagraph: true, updatedAt: '' })
+const chunkingJob = ref({ taskId: '', total: 0, completed: 0, generatedChunks: 0, percent: 0, status: 'IDLE', message: '尚未开始模型切片', model: '' })
+let chunkingPollTimer = null
+const chunkingActive = computed(() => ['RUNNING', 'WRITING'].includes(chunkingJob.value.status))
+const chunkProgressStatus = computed(() => chunkingJob.value.status === 'FAILED' ? 'exception' : chunkingJob.value.status === 'SUCCESS' ? 'success' : '')
 const visibleRows = computed(() => rows.value.filter(row => {
   const product = !filters.value.productName || String(row.productName || '').includes(filters.value.productName.trim())
   const material = !filters.value.materialTitle || String(row.materialTitle || '').includes(filters.value.materialTitle.trim())
@@ -89,23 +93,56 @@ function resetFilters () {
   loadRows()
 }
 
-async function rebuildChunks (message) {
+function stopChunkingPoll () {
+  if (chunkingPollTimer) window.clearInterval(chunkingPollTimer)
+  chunkingPollTimer = null
+}
+
+async function refreshChunkingProgress () {
   try {
-    const response = await http.post('/admin/knowledge-chunks/rebuild', {}, { timeout: 180000 })
+    const response = await http.get('/admin/knowledge-chunks/progress', { params: { taskId: chunkingJob.value.taskId || undefined }, timeout: 3000 })
+    if (!response.data?.data) return
+    chunkingJob.value = { ...chunkingJob.value, ...response.data.data }
+    if (chunkingJob.value.status === 'SUCCESS') {
+      stopChunkingPoll()
+      await loadRows()
+      ElMessage.success(chunkingJob.value.message)
+    } else if (['FAILED', 'NOT_FOUND'].includes(chunkingJob.value.status)) {
+      stopChunkingPoll()
+      ElMessage.error(chunkingJob.value.message || '模型切片失败')
+    }
+  } catch (_) {
+    // Keep the last reported progress on screen and retry at the next interval.
+  }
+}
+
+function startChunkingPoll () {
+  stopChunkingPoll()
+  chunkingPollTimer = window.setInterval(refreshChunkingProgress, 1000)
+  refreshChunkingProgress()
+}
+
+async function rebuildChunks () {
+  if (chunkingActive.value) return ElMessage.info('模型切片正在进行，请等待当前任务完成')
+  try {
+    const response = await http.post('/admin/knowledge-chunks/rebuild', {}, { timeout: 5000 })
     if (!response.data?.data) throw new Error('invalid response')
-    await loadRows()
-    ElMessage.success(`${message}（使用 ${response.data.data.modelUsed || '对话模型'}）`)
+    chunkingJob.value = { ...chunkingJob.value, ...response.data.data }
+    if (chunkingJob.value.status === 'FAILED') return ElMessage.error(chunkingJob.value.message || '模型切片任务未能启动')
+    if (chunkingJob.value.status === 'SUCCESS') return ElMessage.success(chunkingJob.value.message)
+    ElMessage.info(`已提交模型切片任务（${chunkingJob.value.model || '对话模型'}）`)
+    startChunkingPoll()
   } catch (error) {
     ElMessage.error(error.response?.data?.message || '模型切片生成失败，原有切片未被替换')
   }
 }
 
 function generateChunks () {
-  return rebuildChunks('已提交按资料切片任务')
+  return rebuildChunks()
 }
 
 function generateAllChunks () {
-  return rebuildChunks('已提交全部切片生成任务')
+  return rebuildChunks()
 }
 
 function typeLabel (value) {
@@ -159,15 +196,18 @@ async function removeAllChunks () {
 }
 
 onMounted(async () => {
-  await Promise.all([loadRows(), loadChunkingRule()])
+  await Promise.all([loadRows(), loadChunkingRule(), refreshChunkingProgress()])
+  if (chunkingActive.value) startChunkingPoll()
 })
+
+onUnmounted(stopChunkingPoll)
 </script>
 
 <template>
   <section class="knowledge-page chunks-page">
     <div class="ref-title knowledge-title">
       <div><h1>商品知识切片</h1><p>由已启用的对话模型按语义切分商品资料，为后续 Embedding 生成和 RAG 检索做准备。</p></div>
-      <div class="knowledge-title-actions"><el-button @click="openRuleDialog">切片规则</el-button><el-button type="primary" @click="generateAllChunks">生成全部切片</el-button></div>
+      <div class="knowledge-title-actions"><el-button @click="openRuleDialog">切片规则</el-button><el-button type="primary" :loading="chunkingActive" :disabled="chunkingActive" @click="generateAllChunks">{{ chunkingActive ? '模型切片中' : '生成全部切片' }}</el-button></div>
     </div>
 
     <div class="panel chunks-rag-panel">
@@ -177,6 +217,11 @@ onMounted(async () => {
       </div>
       <div class="chunks-rag-stats">
         <div v-for="stat in ragStats" :key="stat.label" class="chunks-rag-stat"><strong>{{ stat.value }}</strong><span>{{ stat.label }}</span></div>
+      </div>
+      <div v-if="chunkingJob.status !== 'IDLE'" class="chunking-progress" :class="`is-${chunkingJob.status.toLowerCase()}`">
+        <div class="chunking-progress-head"><strong>模型切片进度</strong><span>{{ chunkingJob.completed || 0 }} / {{ chunkingJob.total || 0 }} 份资料 · {{ chunkingJob.generatedChunks || 0 }} 条候选切片</span></div>
+        <el-progress :percentage="Number(chunkingJob.percent || 0)" :status="chunkProgressStatus" :stroke-width="10" />
+        <p>{{ chunkingJob.message }}<template v-if="chunkingJob.model">（{{ chunkingJob.model }}）</template></p>
       </div>
     </div>
 
@@ -218,3 +263,21 @@ onMounted(async () => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.chunking-progress {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 14px 16px;
+  border: 1px solid #d9e9ff;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+.chunking-progress-head { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; color: #334155; font-size: 13px; }
+.chunking-progress-head strong { color: #1d4ed8; }
+.chunking-progress p { margin: 9px 0 0; color: #64748b; font-size: 13px; }
+.chunking-progress.is-failed { border-color: #fecaca; background: #fff8f8; }
+.chunking-progress.is-failed strong, .chunking-progress.is-failed p { color: #dc2626; }
+.chunking-progress.is-success { border-color: #bbf7d0; background: #f6fff8; }
+.chunking-progress.is-success strong { color: #16a34a; }
+</style>

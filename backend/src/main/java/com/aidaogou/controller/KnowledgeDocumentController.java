@@ -83,6 +83,11 @@ public class KnowledgeDocumentController {
     return ApiResponse.ok(knowledge.rebuildChunks());
   }
 
+  @GetMapping("/knowledge-chunks/progress")
+  public ApiResponse<?> chunkingProgress(@RequestParam(required = false) String taskId) {
+    return ApiResponse.ok(knowledge.chunkingProgress(taskId));
+  }
+
   @GetMapping("/knowledge-chunks/rule")
   public ApiResponse<?> chunkingRule() {
     return ApiResponse.ok(knowledge.chunkingRule());

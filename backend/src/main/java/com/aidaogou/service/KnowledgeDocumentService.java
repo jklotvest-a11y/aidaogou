@@ -43,7 +43,9 @@ public class KnowledgeDocumentService {
   private final ObjectMapper json = new ObjectMapper();
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
   private final Object embeddingLock = new Object();
+  private final Object chunkingLock = new Object();
   private volatile EmbeddingJob embeddingJob = EmbeddingJob.idle();
+  private volatile ChunkingJob chunkingJob = ChunkingJob.idle();
 
   public KnowledgeDocumentService(JdbcTemplate jdbc, ModelConfigService modelConfigs) {
     this.jdbc = jdbc;
@@ -334,11 +336,46 @@ public class KnowledgeDocumentService {
   }
 
   public Map<String, Object> rebuildChunks() {
-    List<Map<String, Object>> documents = list(null, null, null, null, null);
-    Map<String, Object> rule = chunkingRule();
-    ModelConfigService.ActiveChatConfig config = modelConfigs.activeChatConfig()
-        .orElseThrow(() -> new IllegalStateException("未配置可用的对话模型，无法进行模型语义切片。请在“AI 模型配置”中启用并填写对话模型 API Key"));
-    Map<Long, List<String>> piecesByDocument = splitDocumentsWithModel(documents, rule, config);
+    synchronized (chunkingLock) {
+      if ("RUNNING".equals(chunkingJob.status)) return chunkingJob.view();
+      List<Map<String, Object>> documents = list(null, null, null, null, null);
+      ModelConfigService.ActiveChatConfig config = modelConfigs.activeChatConfig().orElse(null);
+      if (config == null) {
+        chunkingJob = ChunkingJob.failed("未配置可用的对话模型。请在“AI 模型配置”中启用并填写对话模型 API Key");
+        return chunkingJob.view();
+      }
+      if (documents.isEmpty()) {
+        chunkingJob = ChunkingJob.finished("没有可切分的商品知识资料", 0, config.modelName());
+        return chunkingJob.view();
+      }
+      ChunkingJob job = new ChunkingJob(UUID.randomUUID().toString(), documents.size(), config.modelName(), "模型切片任务已提交，正在准备资料");
+      chunkingJob = job;
+      Map<String, Object> rule = chunkingRule();
+      CompletableFuture.runAsync(() -> executeChunkingJob(job, documents, rule, config));
+      return job.view();
+    }
+  }
+
+  private void executeChunkingJob(ChunkingJob job, List<Map<String, Object>> documents,
+      Map<String, Object> rule, ModelConfigService.ActiveChatConfig config) {
+    try {
+      Map<Long, List<String>> piecesByDocument = splitDocumentsWithModel(documents, rule, config, job);
+      job.message = "模型切分完成，正在写入知识库";
+      job.status = "WRITING";
+      int count = persistChunks(documents, piecesByDocument);
+      job.generatedChunks = count;
+      job.completed = documents.size();
+      job.status = "SUCCESS";
+      job.message = "模型语义切片完成，共生成 " + count + " 条切片";
+      job.finishedAt = LocalDateTime.now();
+    } catch (Exception ex) {
+      job.status = "FAILED";
+      job.message = "模型切片失败：" + safeMessage(ex);
+      job.finishedAt = LocalDateTime.now();
+    }
+  }
+
+  private int persistChunks(List<Map<String, Object>> documents, Map<Long, List<String>> piecesByDocument) {
     int count = 0;
     for (Map<String, Object> document : documents) {
       long documentId = number(document.get("id"), 0);
@@ -356,10 +393,7 @@ public class KnowledgeDocumentService {
       }
       try { jdbc.update("update knowledge_document set chunk_count=? where id=?", pieces.size(), documentId); } catch (BadSqlGrammarException ignored) { }
     }
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("documents", documents.size()); result.put("chunks", count); result.put("status", "SUCCESS"); result.put("rule", rule);
-    result.put("mode", "MODEL_SEMANTIC"); result.put("modelUsed", config.modelName());
-    return result;
+    return count;
   }
 
   public Map<String, Object> rebuildEmbeddings() {
@@ -479,6 +513,78 @@ public class KnowledgeDocumentService {
     return current.view();
   }
 
+  /** Returns the latest asynchronous semantic chunking task for the admin UI. */
+  public Map<String, Object> chunkingProgress(String taskId) {
+    ChunkingJob current = chunkingJob;
+    if (taskId != null && !taskId.isBlank() && !taskId.equals(current.taskId)) {
+      Map<String, Object> idle = ChunkingJob.idle().view();
+      idle.put("taskId", taskId);
+      idle.put("status", "NOT_FOUND");
+      idle.put("message", "模型切片任务不存在或服务已重启");
+      return idle;
+    }
+    return current.view();
+  }
+
+  private static final class ChunkingJob {
+    private final String taskId;
+    private final int total;
+    private final String model;
+    private volatile int completed;
+    private volatile int generatedChunks;
+    private volatile String status;
+    private volatile String message;
+    private final LocalDateTime startedAt;
+    private volatile LocalDateTime finishedAt;
+
+    private ChunkingJob(String taskId, int total, String model, String message) {
+      this.taskId = taskId;
+      this.total = Math.max(0, total);
+      this.model = model;
+      this.status = "RUNNING";
+      this.message = message;
+      this.startedAt = LocalDateTime.now();
+    }
+
+    private static ChunkingJob idle() {
+      ChunkingJob job = new ChunkingJob("", 0, "", "尚未开始模型切片");
+      job.status = "IDLE";
+      return job;
+    }
+
+    private static ChunkingJob failed(String message) {
+      ChunkingJob job = new ChunkingJob("", 0, "", message);
+      job.status = "FAILED";
+      job.finishedAt = LocalDateTime.now();
+      return job;
+    }
+
+    private static ChunkingJob finished(String message, int chunks, String model) {
+      ChunkingJob job = new ChunkingJob(UUID.randomUUID().toString(), 0, model, message);
+      job.generatedChunks = chunks;
+      job.status = "SUCCESS";
+      job.finishedAt = LocalDateTime.now();
+      return job;
+    }
+
+    private Map<String, Object> view() {
+      int percent = total <= 0 ? ("SUCCESS".equals(status) ? 100 : 0)
+          : "SUCCESS".equals(status) ? 100 : Math.min(95, completed * 95 / total);
+      Map<String, Object> view = new LinkedHashMap<>();
+      view.put("taskId", taskId);
+      view.put("total", total);
+      view.put("completed", completed);
+      view.put("generatedChunks", generatedChunks);
+      view.put("percent", percent);
+      view.put("status", status);
+      view.put("message", message);
+      view.put("model", model);
+      view.put("startedAt", startedAt == null ? null : startedAt.toString());
+      view.put("finishedAt", finishedAt == null ? null : finishedAt.toString());
+      return view;
+    }
+  }
+
   private static final class EmbeddingJob {
     private final String taskId;
     private final int total;
@@ -579,7 +685,7 @@ public class KnowledgeDocumentService {
    * invalid or incomplete model output stops the rebuild and leaves old chunks intact.
    */
   private Map<Long, List<String>> splitDocumentsWithModel(List<Map<String, Object>> documents,
-      Map<String, Object> rule, ModelConfigService.ActiveChatConfig config) {
+      Map<String, Object> rule, ModelConfigService.ActiveChatConfig config, ChunkingJob job) {
     Map<Long, List<String>> result = new LinkedHashMap<>();
     for (int start = 0; start < documents.size(); start += MODEL_CHUNK_BATCH_SIZE) {
       List<Map<String, Object>> batch = documents.subList(start, Math.min(start + MODEL_CHUNK_BATCH_SIZE, documents.size()));
@@ -605,6 +711,10 @@ public class KnowledgeDocumentService {
         for (long id : expectedIds) {
           if (!result.containsKey(id)) throw new IllegalStateException("模型遗漏了资料 " + id + " 的切片结果");
         }
+        job.completed = Math.min(job.total, start + batch.size());
+        job.generatedChunks = result.values().stream().mapToInt(List::size).sum();
+        job.message = "模型正在按语义切分商品资料：已完成 " + job.completed + "/" + job.total
+            + "，已得到 " + job.generatedChunks + " 条候选切片";
       } catch (Exception ex) {
         throw new IllegalStateException("模型语义切片失败：" + safeMessage(ex), ex);
       }
