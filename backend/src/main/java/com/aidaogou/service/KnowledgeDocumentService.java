@@ -690,18 +690,26 @@ public class KnowledgeDocumentService {
     for (int start = 0; start < documents.size(); start += MODEL_CHUNK_BATCH_SIZE) {
       List<Map<String, Object>> batch = documents.subList(start, Math.min(start + MODEL_CHUNK_BATCH_SIZE, documents.size()));
       try {
-        JsonNode root = parseModelJson(requestChunkingCompletion(config, buildChunkingPrompt(batch, rule)));
+        String prompt = buildChunkingPrompt(batch, rule);
+        JsonNode root = parseModelJson(requestChunkingCompletion(config, prompt));
         Set<Long> expectedIds = new LinkedHashSet<>();
         for (Map<String, Object> document : batch) expectedIds.add(number(document.get("id"), 0));
         long documentId = expectedIds.iterator().next();
-        JsonNode chunks = root.path("chunks");
-        if (!chunks.isArray() || chunks.isEmpty()) throw new IllegalStateException("模型未按约定返回 chunks 数组：资料 " + documentId);
-        List<String> pieces = new ArrayList<>();
-        for (JsonNode chunk : chunks) {
-          String piece = chunk.asText("").trim();
-          if (!piece.isBlank()) pieces.add(piece);
+        List<String> pieces = extractModelChunks(root);
+        // MiniMax-M3 occasionally returns an equivalent JSON envelope such as
+        // {"data":{"items":[...]}} instead of the requested {"chunks":[...]}.
+        // Retry once with an even narrower contract before reporting a failure.
+        if (pieces.isEmpty()) {
+          root = parseModelJson(requestChunkingCompletion(config, buildChunkingRetryPrompt(batch, rule)));
+          pieces = extractModelChunks(root);
         }
-        if (pieces.isEmpty()) throw new IllegalStateException("模型返回了空切片：资料 " + documentId);
+        // A delimiter-only contract is intentionally the final fallback: it is
+        // still the model choosing semantic boundaries, but avoids losing a
+        // whole 140-document job because one response ignores JSON field names.
+        if (pieces.isEmpty()) {
+          pieces = parseDelimitedChunks(requestChunkingCompletion(config, buildChunkingDelimiterPrompt(batch, rule)));
+        }
+        if (pieces.isEmpty()) throw new IllegalStateException("模型未返回可识别的切片内容：资料 " + documentId);
         result.put(documentId, pieces);
         for (long id : expectedIds) {
           if (!result.containsKey(id)) throw new IllegalStateException("模型遗漏了资料 " + id + " 的切片结果");
@@ -750,6 +758,64 @@ public class KnowledgeDocumentService {
         + "资料较短且语义完整时只返回一个切片。不要概括、补充、改写或丢失原文事实。"
         + "只返回 JSON，不要 Markdown、说明文字或 documentId：{\"chunks\":[\"原文片段1\",\"原文片段2\"]}。\n资料正文：\n"
         + source;
+  }
+
+  private String buildChunkingRetryPrompt(List<Map<String, Object>> documents, Map<String, Object> rule) throws Exception {
+    return "上一轮输出的字段格式不正确。请重新完成同一件事，并严格只输出下面唯一 JSON 对象，字段名必须是英文 chunks，值必须是字符串数组："
+        + "{\"chunks\":[\"原文片段1\",\"原文片段2\"]}。不得输出 data、documents、items、解释或 Markdown。\n"
+        + buildChunkingPrompt(documents, rule);
+  }
+
+  private String buildChunkingDelimiterPrompt(List<Map<String, Object>> documents, Map<String, Object> rule) {
+    String source = Objects.toString(documents.getFirst().get("content"), "").trim();
+    return "请对下面商品资料按语义边界切片。每片最多 " + integer(rule.get("maxChars"), 400)
+        + " 个字符，避免少于 " + integer(rule.get("minChars"), 100) + " 字符；不得概括、改写、补充或遗漏原文。"
+        + "只输出原文切片；不同切片之间必须且只能用单独一行 <<<CHUNK>>> 分隔，不要 JSON、标题、Markdown 或解释。"
+        + "资料较短且语义完整时只输出一个切片。\n资料正文：\n" + source;
+  }
+
+  private List<String> extractModelChunks(JsonNode root) {
+    List<String> pieces = new ArrayList<>();
+    collectChunkTexts(root, pieces, 0);
+    return pieces.stream().map(String::trim).filter(piece -> !piece.isBlank()).toList();
+  }
+
+  private void collectChunkTexts(JsonNode node, List<String> pieces, int depth) {
+    if (node == null || node.isMissingNode() || node.isNull() || depth > 5) return;
+    if (node.isArray()) {
+      for (JsonNode item : node) {
+        if (item.isTextual()) pieces.add(item.asText());
+        else if (item.isObject()) {
+          JsonNode text = firstText(item, "content", "text", "chunk", "segment", "value");
+          if (text != null) pieces.add(text.asText());
+          else collectChunkTexts(item, pieces, depth + 1);
+        }
+      }
+      return;
+    }
+    if (!node.isObject()) return;
+    for (String key : List.of("chunks", "segments", "slices", "items", "data", "result", "documents")) {
+      JsonNode candidate = node.get(key);
+      if (candidate != null) collectChunkTexts(candidate, pieces, depth + 1);
+    }
+  }
+
+  private JsonNode firstText(JsonNode object, String... names) {
+    for (String name : names) {
+      JsonNode value = object.get(name);
+      if (value != null && value.isTextual() && !value.asText().isBlank()) return value;
+    }
+    return null;
+  }
+
+  private List<String> parseDelimitedChunks(String response) {
+    String value = response.trim().replaceFirst("(?s)^\\s*<think>.*?</think>\\s*", "");
+    List<String> pieces = new ArrayList<>();
+    for (String piece : value.split("(?m)^\\s*<<<CHUNK>>>\\s*$")) {
+      String cleaned = piece.trim();
+      if (!cleaned.isBlank()) pieces.add(cleaned);
+    }
+    return pieces;
   }
 
   private JsonNode parseModelJson(String content) throws Exception {
