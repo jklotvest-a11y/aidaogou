@@ -219,7 +219,7 @@ onUnmounted(stopChunkingPoll)
         <div v-for="stat in ragStats" :key="stat.label" class="chunks-rag-stat"><strong>{{ stat.value }}</strong><span>{{ stat.label }}</span></div>
       </div>
       <div v-if="chunkingJob.status !== 'IDLE'" class="chunking-progress" :class="`is-${chunkingJob.status.toLowerCase()}`">
-        <div class="chunking-progress-head"><strong>模型切片进度</strong><span>{{ chunkingJob.completed || 0 }} / {{ chunkingJob.total || 0 }} 份资料 · {{ chunkingJob.generatedChunks || 0 }} 条候选切片</span></div>
+        <div class="chunking-progress-head"><strong>模型切片进度</strong><span>{{ chunkingJob.completed || 0 }} / {{ chunkingJob.total || 0 }} 份资料 · {{ chunkingJob.generatedChunks || 0 }} 条已入库切片</span></div>
         <el-progress :percentage="Number(chunkingJob.percent || 0)" :status="chunkProgressStatus" :stroke-width="10" />
         <p>{{ chunkingJob.message }}<template v-if="chunkingJob.model">（{{ chunkingJob.model }}）</template></p>
       </div>

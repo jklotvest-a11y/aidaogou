@@ -359,10 +359,11 @@ public class KnowledgeDocumentService {
   private void executeChunkingJob(ChunkingJob job, List<Map<String, Object>> documents,
       Map<String, Object> rule, ModelConfigService.ActiveChatConfig config) {
     try {
-      Map<Long, List<String>> piecesByDocument = splitDocumentsWithModel(documents, rule, config, job);
-      job.message = "模型切分完成，正在写入知识库";
-      job.status = "WRITING";
-      int count = persistChunks(documents, piecesByDocument);
+      // A full rebuild replaces any previous generated chunks. Completed
+      // documents are then written one by one, so a later model failure does
+      // not make the progress indicator claim that invisible data exists.
+      clearChunksForRebuild(documents);
+      int count = splitDocumentsWithModel(documents, rule, config, job);
       job.generatedChunks = count;
       job.completed = documents.size();
       job.status = "SUCCESS";
@@ -394,6 +395,15 @@ public class KnowledgeDocumentService {
       try { jdbc.update("update knowledge_document set chunk_count=? where id=?", pieces.size(), documentId); } catch (BadSqlGrammarException ignored) { }
     }
     return count;
+  }
+
+  private void clearChunksForRebuild(List<Map<String, Object>> documents) {
+    for (Map<String, Object> document : documents) {
+      long documentId = number(document.get("id"), 0);
+      jdbc.update("delete from knowledge_chunk where document_id=?", documentId);
+      try { jdbc.update("update knowledge_document set chunk_count=0 where id=?", documentId); }
+      catch (BadSqlGrammarException ignored) { }
+    }
   }
 
   public Map<String, Object> rebuildEmbeddings() {
@@ -681,12 +691,13 @@ public class KnowledgeDocumentService {
 
   /**
    * Lets the administrator-configured chat model find meaningful boundaries. The
-   * local rules are constraints for the model, not a character-based fallback;
-   * invalid or incomplete model output stops the rebuild and leaves old chunks intact.
+   * local rules are constraints for the model, not a character-based fallback.
+   * Each successful document is immediately persisted so partial progress stays
+   * visible if a later model response cannot be recovered.
    */
-  private Map<Long, List<String>> splitDocumentsWithModel(List<Map<String, Object>> documents,
+  private int splitDocumentsWithModel(List<Map<String, Object>> documents,
       Map<String, Object> rule, ModelConfigService.ActiveChatConfig config, ChunkingJob job) {
-    Map<Long, List<String>> result = new LinkedHashMap<>();
+    int generatedChunks = 0;
     for (int start = 0; start < documents.size(); start += MODEL_CHUNK_BATCH_SIZE) {
       List<Map<String, Object>> batch = documents.subList(start, Math.min(start + MODEL_CHUNK_BATCH_SIZE, documents.size()));
       try {
@@ -710,19 +721,16 @@ public class KnowledgeDocumentService {
           pieces = parseDelimitedChunks(requestChunkingCompletion(config, buildChunkingDelimiterPrompt(batch, rule)));
         }
         if (pieces.isEmpty()) throw new IllegalStateException("模型未返回可识别的切片内容：资料 " + documentId);
-        result.put(documentId, pieces);
-        for (long id : expectedIds) {
-          if (!result.containsKey(id)) throw new IllegalStateException("模型遗漏了资料 " + id + " 的切片结果");
-        }
+        generatedChunks += persistChunks(batch, Map.of(documentId, pieces));
         job.completed = Math.min(job.total, start + batch.size());
-        job.generatedChunks = result.values().stream().mapToInt(List::size).sum();
+        job.generatedChunks = generatedChunks;
         job.message = "模型正在按语义切分商品资料：已完成 " + job.completed + "/" + job.total
             + "，已得到 " + job.generatedChunks + " 条候选切片";
       } catch (Exception ex) {
         throw new IllegalStateException("模型语义切片失败：" + safeMessage(ex), ex);
       }
     }
-    return result;
+    return generatedChunks;
   }
 
   private String requestChunkingCompletion(ModelConfigService.ActiveChatConfig config, String prompt) throws Exception {
