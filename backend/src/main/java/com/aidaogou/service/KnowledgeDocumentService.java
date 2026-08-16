@@ -36,8 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class KnowledgeDocumentService {
-  // Keep each response comfortably below the configured 2k output-token limit.
-  private static final int MODEL_CHUNK_BATCH_SIZE = 4;
+  // One source document per call keeps MiniMax's structured output simple and reliable.
+  private static final int MODEL_CHUNK_BATCH_SIZE = 1;
   private final JdbcTemplate jdbc;
   private final ModelConfigService modelConfigs;
   private final ObjectMapper json = new ObjectMapper();
@@ -691,23 +691,18 @@ public class KnowledgeDocumentService {
       List<Map<String, Object>> batch = documents.subList(start, Math.min(start + MODEL_CHUNK_BATCH_SIZE, documents.size()));
       try {
         JsonNode root = parseModelJson(requestChunkingCompletion(config, buildChunkingPrompt(batch, rule)));
-        JsonNode groups = root.path("documents");
-        if (!groups.isArray()) throw new IllegalStateException("模型未按约定返回 documents 数组");
         Set<Long> expectedIds = new LinkedHashSet<>();
         for (Map<String, Object> document : batch) expectedIds.add(number(document.get("id"), 0));
-        for (JsonNode group : groups) {
-          long documentId = group.path("documentId").asLong(0);
-          if (!expectedIds.contains(documentId)) continue;
-          JsonNode chunks = group.path("chunks");
-          if (!chunks.isArray() || chunks.isEmpty()) throw new IllegalStateException("模型未返回资料 " + documentId + " 的有效切片");
-          List<String> pieces = new ArrayList<>();
-          for (JsonNode chunk : chunks) {
-            String piece = chunk.asText("").trim();
-            if (!piece.isBlank()) pieces.add(piece);
-          }
-          if (pieces.isEmpty()) throw new IllegalStateException("模型返回了空切片：资料 " + documentId);
-          result.put(documentId, pieces);
+        long documentId = expectedIds.iterator().next();
+        JsonNode chunks = root.path("chunks");
+        if (!chunks.isArray() || chunks.isEmpty()) throw new IllegalStateException("模型未按约定返回 chunks 数组：资料 " + documentId);
+        List<String> pieces = new ArrayList<>();
+        for (JsonNode chunk : chunks) {
+          String piece = chunk.asText("").trim();
+          if (!piece.isBlank()) pieces.add(piece);
         }
+        if (pieces.isEmpty()) throw new IllegalStateException("模型返回了空切片：资料 " + documentId);
+        result.put(documentId, pieces);
         for (long id : expectedIds) {
           if (!result.containsKey(id)) throw new IllegalStateException("模型遗漏了资料 " + id + " 的切片结果");
         }
@@ -747,17 +742,14 @@ public class KnowledgeDocumentService {
   }
 
   private String buildChunkingPrompt(List<Map<String, Object>> documents, Map<String, Object> rule) throws Exception {
-    List<Map<String, Object>> sources = new ArrayList<>();
-    for (Map<String, Object> document : documents) {
-      sources.add(Map.of("documentId", number(document.get("id"), 0), "content", Objects.toString(document.get("content"), "").trim()));
-    }
-    return "请对以下商品知识资料做语义切片。规则：每个切片不得超过 " + integer(rule.get("maxChars"), 400)
+    String source = Objects.toString(documents.getFirst().get("content"), "").trim();
+    return "请对下面这一份商品知识资料做语义切片。规则：每个切片不得超过 " + integer(rule.get("maxChars"), 400)
         + " 个字符；相邻切片可保留约 " + integer(rule.get("overlapChars"), 60) + " 个字符的必要上下文；避免少于 "
         + integer(rule.get("minChars"), 100) + " 字符的孤立片段；"
         + (booleanValue(rule.getOrDefault("preferParagraph", true)) ? "优先保留完整段落。" : "以语义完整为先。")
         + "资料较短且语义完整时只返回一个切片。不要概括、补充、改写或丢失原文事实。"
-        + "只返回 JSON，不要 Markdown：{\"documents\":[{\"documentId\":1,\"chunks\":[\"原文片段1\",\"原文片段2\"]}]}。\n资料："
-        + json.writeValueAsString(sources);
+        + "只返回 JSON，不要 Markdown、说明文字或 documentId：{\"chunks\":[\"原文片段1\",\"原文片段2\"]}。\n资料正文：\n"
+        + source;
   }
 
   private JsonNode parseModelJson(String content) throws Exception {
@@ -768,9 +760,11 @@ public class KnowledgeDocumentService {
     if (value.startsWith("```")) {
       value = value.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "").trim();
     }
-    int objectStart = value.indexOf('{');
-    int objectEnd = value.lastIndexOf('}');
-    if (objectStart >= 0 && objectEnd > objectStart) value = value.substring(objectStart, objectEnd + 1);
+    if (!value.startsWith("[")) {
+      int objectStart = value.indexOf('{');
+      int objectEnd = value.lastIndexOf('}');
+      if (objectStart >= 0 && objectEnd > objectStart) value = value.substring(objectStart, objectEnd + 1);
+    }
     return json.readTree(value);
   }
 
