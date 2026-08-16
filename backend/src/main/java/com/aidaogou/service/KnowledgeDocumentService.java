@@ -652,9 +652,15 @@ public class KnowledgeDocumentService {
 
   private JsonNode parseModelJson(String content) throws Exception {
     String value = content.trim();
+    // MiniMax's OpenAI-compatible text models prepend their visible reasoning
+    // in a <think> block. It is not part of the JSON result requested here.
+    value = value.replaceFirst("(?s)^\\s*<think>.*?</think>\\s*", "");
     if (value.startsWith("```")) {
       value = value.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "").trim();
     }
+    int objectStart = value.indexOf('{');
+    int objectEnd = value.lastIndexOf('}');
+    if (objectStart >= 0 && objectEnd > objectStart) value = value.substring(objectStart, objectEnd + 1);
     return json.readTree(value);
   }
 
