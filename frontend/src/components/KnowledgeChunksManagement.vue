@@ -24,10 +24,10 @@ const pageSize = ref(10)
 const ruleOpen = ref(false)
 const ruleSaving = ref(false)
 const chunkingRule = ref({ maxChars: 400, overlapChars: 60, minChars: 100, preferParagraph: true, updatedAt: '' })
-const chunkingJob = ref({ taskId: '', total: 0, completed: 0, generatedChunks: 0, percent: 0, status: 'IDLE', message: '尚未开始模型切片', model: '' })
+const chunkingJob = ref({ taskId: '', total: 0, completed: 0, generatedChunks: 0, failedCount: 0, failedDocuments: [], percent: 0, status: 'IDLE', message: '尚未开始模型切片', model: '' })
 let chunkingPollTimer = null
 const chunkingActive = computed(() => ['RUNNING', 'WRITING'].includes(chunkingJob.value.status))
-const chunkProgressStatus = computed(() => chunkingJob.value.status === 'FAILED' ? 'exception' : chunkingJob.value.status === 'SUCCESS' ? 'success' : '')
+const chunkProgressStatus = computed(() => chunkingJob.value.status === 'FAILED' ? 'exception' : chunkingJob.value.status === 'PARTIAL_SUCCESS' ? 'warning' : chunkingJob.value.status === 'SUCCESS' ? 'success' : '')
 const visibleRows = computed(() => rows.value.filter(row => {
   const product = !filters.value.productName || String(row.productName || '').includes(filters.value.productName.trim())
   const material = !filters.value.materialTitle || String(row.materialTitle || '').includes(filters.value.materialTitle.trim())
@@ -107,6 +107,10 @@ async function refreshChunkingProgress () {
       stopChunkingPoll()
       await loadRows()
       ElMessage.success(chunkingJob.value.message)
+    } else if (chunkingJob.value.status === 'PARTIAL_SUCCESS') {
+      stopChunkingPoll()
+      await loadRows()
+      ElMessage.warning(chunkingJob.value.message)
     } else if (['FAILED', 'NOT_FOUND'].includes(chunkingJob.value.status)) {
       stopChunkingPoll()
       ElMessage.error(chunkingJob.value.message || '模型切片失败')
@@ -222,6 +226,10 @@ onUnmounted(stopChunkingPoll)
         <div class="chunking-progress-head"><strong>模型切片进度</strong><span>{{ chunkingJob.completed || 0 }} / {{ chunkingJob.total || 0 }} 份资料 · {{ chunkingJob.generatedChunks || 0 }} 条已入库切片</span></div>
         <el-progress :percentage="Number(chunkingJob.percent || 0)" :status="chunkProgressStatus" :stroke-width="10" />
         <p>{{ chunkingJob.message }}<template v-if="chunkingJob.model">（{{ chunkingJob.model }}）</template></p>
+        <div v-if="chunkingJob.failedDocuments?.length" class="chunking-failures">
+          <strong>未完成资料（{{ chunkingJob.failedCount || chunkingJob.failedDocuments.length }}）</strong>
+          <span v-for="item in chunkingJob.failedDocuments" :key="item.documentId">{{ item.productName || item.materialTitle || `资料 ${item.documentId}` }}：{{ item.message }}</span>
+        </div>
       </div>
     </div>
 
@@ -280,4 +288,8 @@ onUnmounted(stopChunkingPoll)
 .chunking-progress.is-failed strong, .chunking-progress.is-failed p { color: #dc2626; }
 .chunking-progress.is-success { border-color: #bbf7d0; background: #f6fff8; }
 .chunking-progress.is-success strong { color: #16a34a; }
+.chunking-progress.is-partial_success { border-color: #fde68a; background: #fffdf4; }
+.chunking-progress.is-partial_success strong { color: #b45309; }
+.chunking-failures { display: grid; gap: 5px; margin-top: 12px; padding: 10px 12px; border-radius: 6px; background: #fff7ed; color: #9a3412; font-size: 12px; }
+.chunking-failures span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

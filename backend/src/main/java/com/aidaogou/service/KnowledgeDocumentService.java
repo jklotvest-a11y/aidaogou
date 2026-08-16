@@ -366,8 +366,14 @@ public class KnowledgeDocumentService {
       int count = splitDocumentsWithModel(documents, rule, config, job);
       job.generatedChunks = count;
       job.completed = documents.size();
-      job.status = "SUCCESS";
-      job.message = "模型语义切片完成，共生成 " + count + " 条切片";
+      if (job.failedDocuments.isEmpty()) {
+        job.status = "SUCCESS";
+        job.message = "模型语义切片完成，共生成 " + count + " 条切片";
+      } else {
+        job.status = "PARTIAL_SUCCESS";
+        job.message = "模型切片已完成：成功 " + (documents.size() - job.failedDocuments.size()) + "/" + documents.size()
+            + " 份资料，" + job.failedDocuments.size() + " 份失败；成功切片已入库";
+      }
       job.finishedAt = LocalDateTime.now();
     } catch (Exception ex) {
       job.status = "FAILED";
@@ -544,6 +550,7 @@ public class KnowledgeDocumentService {
     private volatile int generatedChunks;
     private volatile String status;
     private volatile String message;
+    private final List<Map<String, Object>> failedDocuments = java.util.Collections.synchronizedList(new ArrayList<>());
     private final LocalDateTime startedAt;
     private volatile LocalDateTime finishedAt;
 
@@ -578,13 +585,16 @@ public class KnowledgeDocumentService {
     }
 
     private Map<String, Object> view() {
-      int percent = total <= 0 ? ("SUCCESS".equals(status) ? 100 : 0)
-          : "SUCCESS".equals(status) ? 100 : Math.min(95, completed * 95 / total);
+      boolean completedStatus = "SUCCESS".equals(status) || "PARTIAL_SUCCESS".equals(status);
+      int percent = total <= 0 ? (completedStatus ? 100 : 0)
+          : completedStatus ? 100 : Math.min(95, completed * 95 / total);
       Map<String, Object> view = new LinkedHashMap<>();
       view.put("taskId", taskId);
       view.put("total", total);
       view.put("completed", completed);
       view.put("generatedChunks", generatedChunks);
+      view.put("failedCount", failedDocuments.size());
+      view.put("failedDocuments", List.copyOf(failedDocuments));
       view.put("percent", percent);
       view.put("status", status);
       view.put("message", message);
@@ -592,6 +602,15 @@ public class KnowledgeDocumentService {
       view.put("startedAt", startedAt == null ? null : startedAt.toString());
       view.put("finishedAt", finishedAt == null ? null : finishedAt.toString());
       return view;
+    }
+
+    private void recordFailure(Map<String, Object> document, String message) {
+      Map<String, Object> failure = new LinkedHashMap<>();
+      failure.put("documentId", document.get("id"));
+      failure.put("productName", Objects.toString(document.get("productName"), ""));
+      failure.put("materialTitle", Objects.toString(document.get("title"), ""));
+      failure.put("message", message);
+      failedDocuments.add(failure);
     }
   }
 
@@ -703,9 +722,8 @@ public class KnowledgeDocumentService {
       try {
         String prompt = buildChunkingPrompt(batch, rule);
         JsonNode root = parseModelJson(requestChunkingCompletion(config, prompt));
-        Set<Long> expectedIds = new LinkedHashSet<>();
-        for (Map<String, Object> document : batch) expectedIds.add(number(document.get("id"), 0));
-        long documentId = expectedIds.iterator().next();
+        Map<String, Object> document = batch.getFirst();
+        long documentId = number(document.get("id"), 0);
         List<String> pieces = extractModelChunks(root);
         // MiniMax-M3 occasionally returns an equivalent JSON envelope such as
         // {"data":{"items":[...]}} instead of the requested {"chunks":[...]}.
@@ -725,9 +743,14 @@ public class KnowledgeDocumentService {
         job.completed = Math.min(job.total, start + batch.size());
         job.generatedChunks = generatedChunks;
         job.message = "模型正在按语义切分商品资料：已完成 " + job.completed + "/" + job.total
-            + "，已得到 " + job.generatedChunks + " 条候选切片";
+            + "，已入库 " + job.generatedChunks + " 条切片";
       } catch (Exception ex) {
-        throw new IllegalStateException("模型语义切片失败：" + safeMessage(ex), ex);
+        Map<String, Object> document = batch.getFirst();
+        job.recordFailure(document, safeMessage(ex));
+        job.completed = Math.min(job.total, start + batch.size());
+        job.generatedChunks = generatedChunks;
+        job.message = "模型正在继续处理：已完成 " + job.completed + "/" + job.total
+            + "，已入库 " + job.generatedChunks + " 条切片，失败 " + job.failedDocuments.size() + " 份";
       }
     }
     return generatedChunks;
