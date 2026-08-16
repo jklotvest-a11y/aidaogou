@@ -1,0 +1,7 @@
+{
+  "generatedAt": "2026-08-15T07:08:15.005Z",
+  "productCount": 140,
+  "documentCount": 560,
+  "source": "frontend/src/catalog.js",
+  "note": "商品目录中的京东/拼多多链接是公开搜索结果参考，正式上架前需复核具体 SKU、卖家、价格、库存与图片授权。"
+}

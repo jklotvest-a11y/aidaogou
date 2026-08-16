@@ -1,0 +1,36 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: ai-shopping-guide
+  profiles:
+    default: demo
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://127.0.0.1:3306/aidaogou?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+mybatis:
+  mapper-locations: classpath*:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+pagehelper:
+  helper-dialect: mysql
+  reasonable: true
+aidaogou:
+  jwt-secret: ${JWT_SECRET:replace-me-with-a-32-byte-production-secret}
+  demo-auth-enabled: ${DEMO_AUTH_ENABLED:false}
+  admin:
+    bootstrap-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+  model-config-encryption-key: ${MODEL_CONFIG_ENCRYPTION_KEY:${JWT_SECRET:replace-me-with-a-32-byte-production-secret}}
+  agent:
+    max-steps: ${AGENT_MAX_STEPS:8}
+    timeout-seconds: ${AGENT_TIMEOUT_SECONDS:25}
+  bailian:
+    api-key: ${BAILIAN_API_KEY:}
+    base-url: ${BAILIAN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    chat-model: ${BAILIAN_CHAT_MODEL:qwen-plus}
+    embedding-model: ${BAILIAN_EMBEDDING_MODEL:text-embedding-v4}
+  dashvector:
+    api-key: ${DASHVECTOR_API_KEY:}
+    endpoint: ${DASHVECTOR_ENDPOINT:}
+    collection: ${DASHVECTOR_COLLECTION:aidaogou_knowledge}

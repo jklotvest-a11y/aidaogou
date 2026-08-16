@@ -1,0 +1,50 @@
+services:
+  mysql:
+    image: mysql:8.0
+    ports: ["3306:3306"]
+    environment: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: aidaogou }
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../backend/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../backend/src/main/resources/db/data.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
+      - ../backend/src/main/resources/db/migration-product-management.sql:/docker-entrypoint-initdb.d/03-product-management.sql:ro
+      - ../backend/src/main/resources/db/migration-product-catalog.sql:/docker-entrypoint-initdb.d/04-product-catalog.sql:ro
+      - ../backend/src/main/resources/db/migration-order-management.sql:/docker-entrypoint-initdb.d/05-order-management.sql:ro
+      - ../backend/src/main/resources/db/migration-review-management.sql:/docker-entrypoint-initdb.d/06-review-management.sql:ro
+      - ../backend/src/main/resources/db/migration-after-sale-management.sql:/docker-entrypoint-initdb.d/07-after-sale-management.sql:ro
+      - ../backend/src/main/resources/db/migration-model-management.sql:/docker-entrypoint-initdb.d/08-model-management.sql:ro
+      - ../backend/src/main/resources/db/migration-prompt-management.sql:/docker-entrypoint-initdb.d/09-prompt-management.sql:ro
+      - ../backend/src/main/resources/db/migration-function-tool-management.sql:/docker-entrypoint-initdb.d/10-function-tool-management.sql:ro
+      - ../backend/src/main/resources/db/migration-knowledge-management.sql:/docker-entrypoint-initdb.d/11-knowledge-management.sql:ro
+      - ../backend/src/main/resources/db/migration-utf8-repair.sql:/docker-entrypoint-initdb.d/12-utf8-repair.sql:ro
+      - ../backend/src/main/resources/db/migration-product-knowledge-consolidation.sql:/docker-entrypoint-initdb.d/13-product-knowledge-consolidation.sql:ro
+      - ../backend/src/main/resources/db/migration-rag-vector-storage.sql:/docker-entrypoint-initdb.d/14-rag-vector-storage.sql:ro
+      - ../backend/src/main/resources/db/migration-rag-chunking-rule.sql:/docker-entrypoint-initdb.d/15-rag-chunking-rule.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -proot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  backend:
+    build: ../backend
+    ports: ["8080:8080"]
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      MYSQL_URL: jdbc:mysql://mysql:3306/aidaogou?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      JWT_SECRET: ${JWT_SECRET}
+      DEMO_AUTH_ENABLED: ${DEMO_AUTH_ENABLED}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD}
+      MODEL_CONFIG_ENCRYPTION_KEY: ${MODEL_CONFIG_ENCRYPTION_KEY}
+      BAILIAN_API_KEY: ${BAILIAN_API_KEY}
+      DASHVECTOR_API_KEY: ${DASHVECTOR_API_KEY}
+      DASHVECTOR_ENDPOINT: ${DASHVECTOR_ENDPOINT}
+    depends_on:
+      mysql:
+        condition: service_healthy
+  frontend:
+    build: ../frontend
+    ports: ["8088:80"]
+    depends_on: [backend]
+volumes: { mysql-data: {} }

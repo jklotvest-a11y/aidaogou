@@ -1,0 +1,7 @@
+services:
+  mysql:
+    ports: ["127.0.0.1:13306:3306"]
+  backend:
+    ports: ["127.0.0.1:18080:8080"]
+  frontend:
+    ports: ["127.0.0.1:18088:80"]

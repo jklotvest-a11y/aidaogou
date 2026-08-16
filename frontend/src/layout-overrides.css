@@ -1,0 +1,631 @@
+/* Keep the administration navigation usable when all menu groups are expanded. */
+.sidebar {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar .brand {
+  flex: 0 0 62px;
+}
+
+.sidebar > .el-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 78px;
+  scrollbar-width: thin;
+  scrollbar-color: #d5dee7 transparent;
+}
+
+.sidebar > .el-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar > .el-menu::-webkit-scrollbar-thumb {
+  background: #d5dee7;
+  border-radius: 99px;
+}
+
+.sidebar > .el-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-bottom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  padding: 0 18px 18px;
+  background: #fff;
+}
+
+/* On narrow screens the sidebar remains a compact, independently scrollable rail. */
+@media (max-width: 850px) {
+  .sidebar > .el-menu {
+    padding-bottom: 20px;
+  }
+}
+
+.knowledge-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 10px 4px 0;
+  color: #7c8da0;
+  font-size: 13px;
+}
+
+.knowledge-pagination .el-pagination {
+  margin-left: auto;
+}
+
+/* Product-detail import dialog follows the reference: a compact, text-first
+   selector with a scrollable list instead of image-heavy option cards. */
+.knowledge-import-dialog .el-dialog {
+  border-radius: 4px;
+}
+
+.knowledge-import-dialog .el-dialog__header {
+  padding: 17px 20px 8px;
+  margin-right: 0;
+}
+
+.knowledge-import-dialog .el-dialog__title {
+  color: #2c3540;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.knowledge-import-dialog .el-dialog__body {
+  padding: 22px 40px 16px;
+}
+
+.knowledge-import-dialog .el-dialog__footer {
+  padding: 10px 20px 20px;
+}
+
+.knowledge-import-dialog .knowledge-import-copy {
+  margin: 0 0 20px;
+  color: #8190a2;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.knowledge-import-dialog .knowledge-import-radio {
+  display: flex;
+  gap: 28px;
+  margin: 4px 0 18px;
+}
+
+.knowledge-import-dialog .knowledge-import-select {
+  width: 100%;
+}
+
+.knowledge-import-dialog .knowledge-import-select .el-input__wrapper {
+  min-height: 36px;
+}
+
+.knowledge-import-popper {
+  padding: 5px 0;
+}
+
+.knowledge-import-popper .el-select-dropdown__wrap {
+  max-height: 300px;
+}
+
+.knowledge-import-popper .el-select-dropdown__item {
+  height: 38px;
+  padding: 0 22px;
+  color: #5b6470;
+  font-size: 15px;
+  line-height: 38px;
+}
+
+.knowledge-import-option {
+  width: 100%;
+  padding: 0;
+}
+
+.knowledge-import-option span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: #5b6470;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chunks-rag-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  align-items: center;
+  gap: 24px;
+  margin-top: 16px;
+  padding: 20px 24px;
+}
+
+.chunks-rag-copy h2 {
+  margin: 0 0 10px;
+  color: #26364b;
+  font-size: 19px;
+}
+
+.chunks-rag-copy p {
+  max-width: 920px;
+  margin: 0;
+  color: #738296;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.chunks-rag-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.chunks-rag-stat {
+  min-height: 78px;
+  padding: 13px 8px;
+  background: #fbfcfe;
+  text-align: center;
+}
+
+.chunks-rag-stat strong,
+.chunks-rag-stat span {
+  display: block;
+}
+
+.chunks-rag-stat strong {
+  color: #2858b9;
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.chunks-rag-stat span {
+  margin-top: 8px;
+  color: #8491a0;
+  font-size: 13px;
+}
+
+.chunks-pagination {
+  justify-content: flex-start;
+  padding-top: 14px;
+}
+
+.chunks-pagination .el-pagination {
+  margin-left: 0;
+}
+
+.chunks-table .chunks-operation-column .cell,
+.chunks-table .chunks-operation-column {
+  white-space: nowrap;
+}
+
+.chunks-table .chunks-operation-button {
+  display: inline-flex;
+  margin: 0 8px 0 0;
+  padding: 5px 4px;
+  vertical-align: middle;
+}
+
+.chunks-table .chunks-operation-button:last-child {
+  margin-right: 0;
+}
+
+.embedding-search-panel {
+  display: block;
+  margin-top: 16px;
+  padding: 20px 16px 16px;
+}
+
+.embedding-search-panel.has-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.embedding-search-panel.has-results .embedding-query {
+  min-width: 0;
+}
+
+.embedding-results-panel {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.embedding-results-list {
+  height: 322px;
+  overflow-y: auto;
+  padding: 0 4px 0 0;
+  scrollbar-color: #aeb8c4 transparent;
+  scrollbar-width: thin;
+}
+
+.embedding-result-card {
+  padding: 14px 14px 13px;
+  border-bottom: 1px solid #e6ecf2;
+  color: #667588;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.embedding-result-card:first-child {
+  padding-top: 2px;
+}
+
+.embedding-result-card:last-child {
+  border-bottom: 0;
+}
+
+.embedding-result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.embedding-result-head strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #354357;
+  font-size: 16px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.embedding-result-head .el-tag {
+  flex: 0 0 auto;
+  border-color: #e0f1d6;
+  color: #67b348;
+  font-size: 12px;
+}
+
+.embedding-result-subtitle {
+  overflow: hidden;
+  margin-bottom: 6px;
+  color: #788799;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.embedding-result-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: #67778a;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.embedding-result-card b {
+  color: #556579;
+  font-weight: 600;
+}
+
+.embedding-progress-panel {
+  display: block;
+  margin-top: 16px;
+  padding: 18px 16px 16px;
+}
+
+.embedding-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: #26364b;
+  font-size: 16px;
+}
+
+.embedding-progress-head span {
+  color: #8a96a3;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.embedding-progress-panel .el-progress-bar__outer {
+  height: 16px !important;
+  overflow: hidden;
+  background: #e9eef4;
+}
+
+.embedding-progress-panel .el-progress-bar__inner {
+  background-color: #409eff;
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, .18) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, .18) 50%, rgba(255, 255, 255, .18) 75%, transparent 75%, transparent);
+  background-size: 18px 18px;
+  transition: width .35s ease;
+}
+
+.embedding-progress-panel .el-progress__text {
+  min-width: 42px;
+  color: #6e7783;
+  font-size: 18px;
+}
+
+.embedding-progress-panel p {
+  margin: 12px 0 0;
+  color: #8a96a3;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.embedding-progress-panel .is-success .el-progress-bar__inner {
+  background-color: #67c23a;
+  background-image: none;
+}
+
+.embedding-progress-panel .is-exception .el-progress-bar__inner {
+  background-color: #f56c6c;
+  background-image: none;
+}
+
+.embedding-query h2 {
+  margin: 0 0 8px;
+  color: #26364b;
+  font-size: 19px;
+}
+
+.embedding-query > p {
+  margin: 0 0 14px;
+  color: #738296;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.embedding-question {
+  width: 100%;
+}
+
+.embedding-question .el-textarea__inner {
+  min-height: 82px !important;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+
+.embedding-query-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.embedding-product-select {
+  width: 205px;
+}
+
+.embedding-query-controls .embedding-product-select {
+  flex: 0 0 205px;
+}
+
+.embedding-topk-control {
+  display: inline-flex;
+  width: 136px;
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid #dfe5ec;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.embedding-topk-control button,
+.embedding-topk-control span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: #fff;
+  color: #6d7a87;
+  font-size: 15px;
+}
+
+.embedding-topk-control button {
+  width: 36px;
+  cursor: pointer;
+}
+
+.embedding-topk-control button:hover {
+  background: #f2f7fc;
+  color: #258fe5;
+}
+
+.embedding-topk-control span {
+  flex: 1;
+  border-right: 1px solid #e6ebf0;
+  border-left: 1px solid #e6ebf0;
+  color: #65707c;
+}
+
+.embedding-filter {
+  grid-template-columns: repeat(4, minmax(150px, 1fr)) auto auto auto;
+}
+
+.embedding-table {
+  margin-top: 16px;
+  overflow: hidden;
+}
+
+.embedding-table .el-table {
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-row-hover-bg-color: #f5fbff;
+}
+
+.embedding-table .el-table th.el-table__cell {
+  color: #68788a;
+  font-weight: 600;
+}
+
+.embedding-table .embedding-operation-column .cell,
+.embedding-table .embedding-operation-column {
+  white-space: nowrap;
+}
+
+.embedding-operation-button {
+  display: inline-flex;
+  margin: 0 8px 0 0;
+  padding: 5px 4px;
+  vertical-align: middle;
+}
+
+.embedding-operation-button:last-child {
+  margin-right: 0;
+}
+
+.embedding-pagination {
+  justify-content: flex-start;
+  padding-top: 14px;
+}
+
+.embedding-pagination .el-pagination {
+  margin-left: 0;
+}
+
+@media (max-width: 1000px) {
+  .chunks-rag-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .chunks-rag-stats {
+    max-width: 420px;
+  }
+
+  .embedding-filter {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .embedding-search-panel.has-results {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+@media (max-width: 620px) {
+  .embedding-search-panel.has-results {
+    display: block;
+  }
+
+  .embedding-results-panel {
+    margin-top: 16px;
+  }
+
+  .embedding-query-controls {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .embedding-product-select {
+    width: 100%;
+    flex: 0 0 100% !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .knowledge-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .knowledge-pagination .el-pagination {
+    margin-left: 0;
+  }
+}
+
+/* Keep the guide result focused on products and present the run trace separately. */
+.guide-grid {
+  align-items: start;
+}
+
+.guide-grid > .input-card {
+  align-self: start;
+  height: fit-content;
+}
+
+.result-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.guide-trace-card {
+  margin-top: 20px;
+  padding: 25px 27px 27px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e7edf0;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(23, 49, 67, 0.03);
+}
+
+.guide-trace-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 23px;
+}
+
+.guide-trace-eyebrow {
+  margin: 0 0 8px;
+  color: #55a6ae;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.25px;
+}
+
+.guide-trace-header h2 {
+  margin: 0;
+  color: #1c2b3e;
+  font-size: 23px;
+  line-height: 1.2;
+}
+
+.guide-trace-hint {
+  margin: 5px 0 0;
+  color: #9aa6b3;
+  font-size: 12px;
+}
+
+.guide-trace-steps {
+  min-width: 660px;
+}
+
+.guide-trace-steps .el-step__title {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.guide-trace-steps .el-step__description {
+  max-width: 150px;
+  margin: 7px auto 0;
+  color: #7d8d9e;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+@media (max-width: 850px) {
+  .guide-trace-card {
+    padding: 20px 16px;
+  }
+
+  .guide-trace-header {
+    display: block;
+  }
+
+  .guide-trace-hint {
+    margin-top: 10px;
+  }
+
+  .guide-trace-card {
+    overflow-x: auto;
+  }
+}
